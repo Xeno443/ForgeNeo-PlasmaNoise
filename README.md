@@ -22,6 +22,14 @@ fix runs as usual on top of the result.
     instead of correcting them towards its usual palette
   - ~0.6: colours and composition clearly follow the noise
   - ~0.5: strong; the plasma shows up as literal colour clouds in the image
+- **Noise strength** (default 1 = normal) scales the sampler noise added on
+  top of the noise image, like `latent_noise` of ComfyUI's Plasma KSampler.
+  Lower values let the noise image steer even at a high denoising strength;
+  too low gets smeary. Ancestral / SDE samplers (Euler a, DPM++ SDE, ...) add
+  fresh noise every step, so it has less effect with them.
+- **Fewer steps:** like img2img, only part of the schedule runs (e.g. 0.6 on
+  8 steps runs about 4-5 steps), unless *Settings → img2img: always do the
+  exact steps* is enabled.
 - **Size** follows the generation size (the first-pass size with hires fix).
 - **Batch:** every image gets its own noise. With noise seed -1 it uses that
   image's seed; with a fixed seed it uses seed, seed+1, ...
@@ -64,12 +72,26 @@ gives a different image for the same seed.
 *Settings → Plasma Noise*: device used for generating the noise (GPU/CPU), and
 whether to append the noise images to the gallery.
 
+## Compatibility
+
+Disabled, it only adds its UI. Enabled, it acts on the txt2img first pass
+only (hires fix, ADetailer and other img2img passes are untouched). Known
+interactions:
+
+- **ControlNet inpaint preprocessors** (inpaint_only, inpaint_noobai, ...) in
+  txt2img inject their image into the starting noise; with Plasma Noise that
+  injection gets weaker and the result is unpredictable. Don't combine them.
+- **Spectrum** places its "stop caching" point on the full step count; with
+  fewer steps actually run, the last steps may stay cached (slightly lower
+  quality). Same as Spectrum with normal img2img.
+- **Video (Wan) generation** is not supported and is skipped with a console
+  message.
+
 ## Install
 
 *Extensions → Install from URL* with
 `https://github.com/Xeno443/ForgeNeo-PlasmaNoise`, or clone / copy the
-folder into `extensions/`, then restart the UI. Not supported for video
-models (Wan).
+folder into `extensions/`, then restart the UI.
 
 ## License
 

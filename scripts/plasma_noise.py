@@ -13,6 +13,7 @@ import random
 import gradio as gr
 import torch
 
+from backend import args as backend_args
 from modules import devices, script_callbacks, scripts, shared
 from modules.processing import StableDiffusionProcessingTxt2Img
 from modules.sd_samplers_common import approximation_indexes, images_tensor_to_samples
@@ -220,8 +221,11 @@ class PlasmaNoiseScript(scripts.Script):
         if not self._active(p, enabled) or getattr(p, "is_hr_pass", False):
             return
         range_values, noise_strength = self._split(rest)
-        if getattr(shared.sd_model, "is_wan", False):
-            print(f"[{TITLE}] not supported for video models; skipped.")
+        # is_wan only means "Wan-style 5D latent" (also Krea, Qwen-Image,
+        # Anima); real video generation is is_wan + dynamic_args.wan, the same
+        # check Forge's processing.py uses.
+        if getattr(shared.sd_model, "is_wan", False) and getattr(backend_args.dynamic_args, "wan", False):
+            print(f"[{TITLE}] not supported for video (Wan) generation; skipped.")
             return
 
         x = kwargs.get("x")
