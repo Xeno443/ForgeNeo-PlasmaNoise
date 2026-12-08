@@ -152,7 +152,7 @@ class PlasmaNoiseScript(scripts.Script):
             enabled = outer
             self.infotext_fields = [
                 (enabled, lambda d: KEY in d),
-                (noise_type, lambda d: d.get(KEY, gr.update())),
+                (noise_type, lambda d: noise.canonical_type(d[KEY]) if KEY in d else gr.update()),
                 (denoise, lambda d: _num(d, f"{KEY} denoise", DENOISE_DEFAULT, float) if KEY in d else gr.update()),
                 (seed, lambda d: _num(d, f"{KEY} seed", -1, int) if KEY in d else gr.update()),
                 (turbulence, lambda d: _num(d, f"{KEY} turbulence", noise.TURBULENCE_DEFAULT, float) if KEY in d else gr.update()),
@@ -188,6 +188,7 @@ class PlasmaNoiseScript(scripts.Script):
     def process(self, p, enabled, noise_type, denoise, seed, turbulence, colour, *range_values):
         if not self._active(p, enabled):
             return
+        noise_type = noise.canonical_type(noise_type)
         params = p.extra_generation_params
         params[KEY] = noise_type
         params[f"{KEY} denoise"] = denoise

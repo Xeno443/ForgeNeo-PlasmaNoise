@@ -17,11 +17,23 @@ NOISE_TYPES = [
     "Plasma",
     "Random (uniform)",
     "Random (gaussian)",
-    "Grey",
-    "Pink",
-    "Brown",
+    "Grey (mono static)",
+    "Pink (bright static)",
+    "Brown (very bright static)",
     "Flat colour",
 ]
+
+# earlier names (as in the ComfyUI nodes) -> current names; keeps old
+# infotext and API calls working
+LEGACY_TYPES = {
+    "Grey": "Grey (mono static)",
+    "Pink": "Pink (bright static)",
+    "Brown": "Brown (very bright static)",
+}
+
+
+def canonical_type(name):
+    return LEGACY_TYPES.get(name, name)
 
 TURBULENCE_DEFAULT = 2.75
 
@@ -100,6 +112,7 @@ def _plasma_channels(size, roughness, gen, device):
 
 def generate(noise_type, width, height, seed, ranges=None, turbulence=TURBULENCE_DEFAULT, colour=(255, 0, 0), device="cpu"):
     """One noise image as (3, H, W) float in [0, 1] on `device`."""
+    noise_type = canonical_type(noise_type)
     ranges = ranges or Ranges()
     lv, mv, chans = ranges.resolve()
     device = torch.device(device)
@@ -120,15 +133,15 @@ def generate(noise_type, width, height, seed, ranges=None, turbulence=TURBULENCE
     elif noise_type == "Random (gaussian)":
         out = torch.stack([torch.clamp(torch.randn(shape, generator=gen, device=device) * 0.25 + 0.5, lo / 255.0, hi / 255.0) for lo, hi in chans])
 
-    elif noise_type == "Grey":
+    elif noise_type == "Grey (mono static)":
         grey = randint(lv, mv)
         if mv > lv:
             out = torch.stack([((grey - lv) / (mv - lv) * (hi - lo) + lo) / 255.0 for lo, hi in chans])
         else:
             out = torch.stack([torch.full(shape, lo / 255.0, device=device) for lo, _ in chans])
 
-    elif noise_type in ("Pink", "Brown"):
-        exp = 1 / 3 if noise_type == "Pink" else 1 / 9
+    elif noise_type in ("Pink (bright static)", "Brown (very bright static)"):
+        exp = 1 / 3 if noise_type.startswith("Pink") else 1 / 9
         out = torch.stack([torch.pow(randint(lo, hi) / 255.0, exp) for lo, hi in chans])
 
     elif noise_type == "Flat colour":
