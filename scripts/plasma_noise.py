@@ -28,7 +28,6 @@ RANGE_LABELS = {f: f.replace("_", " ").capitalize() for f in RANGE_FIELDS}
 RANGE_KEYS = {f: f"{KEY} {f.replace('_', ' ')}" for f in RANGE_FIELDS}
 
 DENOISE_DEFAULT = 0.9
-STRENGTH_DEFAULT = 1.0
 COLOUR_DEFAULT = "#ff0000"
 
 
@@ -126,7 +125,6 @@ class PlasmaNoiseScript(scripts.Script):
             with gr.Row():
                 noise_type = gr.Dropdown(noise.NOISE_TYPES, value="Plasma", label="Noise type", elem_id=eid("type"))
                 denoise = gr.Slider(0.0, 1.0, value=DENOISE_DEFAULT, step=0.01, label="Denoising strength", visible=not is_img2img, elem_id=eid("denoise"), tooltip="How much of the noise image gets replaced. Near 1 = the noise only nudges colours and layout; lower = the result stays closer to the noise.")
-                strength = gr.Slider(0.0, 1.0, value=STRENGTH_DEFAULT, step=0.01, label="Noise strength", visible=not is_img2img, elem_id=eid("strength"), tooltip="Multiplies the sampler noise added on top of the noise image (like ComfyUI's Plasma KSampler 'latent_noise'). 1 = normal. Lower lets the noise image steer even at high denoising strength; too low gets smeary. SD1.5/SDXL-type models only; ignored for flow models (Krea, Flux, Qwen, ...).")
                 seed = gr.Number(value=-1, precision=0, label="Noise seed", elem_id=eid("seed"), tooltip="-1: txt2img uses each image's own seed, img2img a random one.")
             with gr.Row():
                 turbulence = gr.Slider(0.5, 32.0, value=noise.TURBULENCE_DEFAULT, step=0.01, label="Turbulence", elem_id=eid("turbulence"), tooltip="Lower = smoother, larger clouds; higher = more static-like.")
@@ -163,18 +161,9 @@ class PlasmaNoiseScript(scripts.Script):
             ]
             for f, slider in zip(RANGE_FIELDS, range_sliders):
                 self.infotext_fields.append((slider, lambda d, k=RANGE_KEYS[f]: _num(d, k, -1, int) if KEY in d else gr.update()))
-            self.infotext_fields.append((strength, lambda d: _num(d, f"{KEY} strength", STRENGTH_DEFAULT, float) if KEY in d else gr.update()))
-            self.paste_field_names = [KEY] + [f"{KEY} {n}" for n in ("denoise", "seed", "turbulence", "colour", "strength")] + list(RANGE_KEYS.values())
+            self.paste_field_names = [KEY] + [f"{KEY} {n}" for n in ("denoise", "seed", "turbulence", "colour")] + list(RANGE_KEYS.values())
 
-        # strength last: API callers sending the earlier 14 args keep working
-        return [enabled, noise_type, denoise, seed, turbulence, colour, *range_sliders, strength]
-
-    @staticmethod
-    def _split(rest):
-        """rest = 8 range values [+ noise strength] -> (range_values, strength)"""
-        ranges = list(rest[: len(RANGE_FIELDS)])
-        strength = float(rest[len(RANGE_FIELDS)]) if len(rest) > len(RANGE_FIELDS) else STRENGTH_DEFAULT
-        return ranges, strength
+        return [enabled, noise_type, denoise, seed, turbulence, colour, *range_sliders]
 
     def _wire_send(self, send, noise_type, seed, turbulence, colour, range_sliders):
         target, width, height = _captured["background"], _captured["width"], _captured["height"]
@@ -197,16 +186,13 @@ class PlasmaNoiseScript(scripts.Script):
     def _active(p, enabled):
         return bool(enabled) and isinstance(p, StableDiffusionProcessingTxt2Img)
 
-    def process(self, p, enabled, noise_type, denoise, seed, turbulence, colour, *rest):
+    def process(self, p, enabled, noise_type, denoise, seed, turbulence, colour, *range_values):
         if not self._active(p, enabled):
             return
-        range_values, strength = self._split(rest)
         noise_type = noise.canonical_type(noise_type)
         params = p.extra_generation_params
         params[KEY] = noise_type
         params[f"{KEY} denoise"] = denoise
-        if strength != STRENGTH_DEFAULT:
-            params[f"{KEY} strength"] = strength
         params[f"{KEY} seed"] = int(seed)
         if noise_type == "Plasma":
             params[f"{KEY} turbulence"] = turbulence
@@ -217,10 +203,9 @@ class PlasmaNoiseScript(scripts.Script):
                 if int(v) >= 0:
                     params[RANGE_KEYS[f]] = int(v)
 
-    def process_before_every_sampling(self, p, enabled, noise_type, denoise, seed, turbulence, colour, *rest, **kwargs):
+    def process_before_every_sampling(self, p, enabled, noise_type, denoise, seed, turbulence, colour, *range_values, **kwargs):
         if not self._active(p, enabled) or getattr(p, "is_hr_pass", False):
             return
-        range_values, noise_strength = self._split(rest)
         # is_wan only means "Wan-style 5D latent" (also Krea, Qwen-Image,
         # Anima); real video generation is is_wan + dynamic_args.wan, the same
         # check Forge's processing.py uses.
@@ -231,17 +216,6 @@ class PlasmaNoiseScript(scripts.Script):
         x = kwargs.get("x")
         if x is None:
             return
-
-        # Noise strength only works for models that add noise on top of the
-        # image (SD1.5/SDXL). Flow models (Krea, Flux, Qwen-Image, SD3, ...)
-        # expect a fixed noise/image mix per step; less noise just gives them a
-        # too-weak input and blurry results. Their predictor type is "const".
-        if noise_strength != STRENGTH_DEFAULT:
-            predictor = getattr(getattr(p.sd_model.forge_objects.unet, "model", None), "predictor", None)
-            if getattr(predictor, "prediction_type", None) == "const":
-                print(f"[{TITLE}] noise strength {noise_strength} ignored: only works with SD1.5/SDXL-type models, not flow models.")
-                noise_strength = STRENGTH_DEFAULT
-                p.extra_generation_params.pop(f"{KEY} strength", None)
 
         n = x.shape[0]
         seeds = list(p.seeds)[:n] if getattr(p, "seeds", None) else []
@@ -278,15 +252,13 @@ class PlasmaNoiseScript(scripts.Script):
 
         # One-shot replacement of this sampler's txt2img sample() by img2img
         # sampling from the noise latent. p.denoising_strength is the hires
-        # fix value in txt2img, so swap it only for this call. The sampler
-        # noise is scaled by noise_strength (1 = unchanged).
+        # fix value in txt2img, so swap it only for this call.
         def sample_from_noise(p_, x_, conditioning, unconditional_conditioning, steps=None, image_conditioning=None):
             del sampler.sample
             saved = p_.denoising_strength
             p_.denoising_strength = strength
             try:
-                sampler_noise = x_ if noise_strength == 1.0 else x_ * noise_strength
-                return sampler.sample_img2img(p_, latent.to(x_), sampler_noise, conditioning, unconditional_conditioning, steps=steps, image_conditioning=image_conditioning)
+                return sampler.sample_img2img(p_, latent.to(x_), x_, conditioning, unconditional_conditioning, steps=steps, image_conditioning=image_conditioning)
             finally:
                 p_.denoising_strength = saved
 

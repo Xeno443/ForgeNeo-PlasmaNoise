@@ -22,15 +22,10 @@ fix runs as usual on top of the result.
     instead of correcting them towards its usual palette
   - ~0.6: colours and composition clearly follow the noise
   - ~0.5: strong; the plasma shows up as literal colour clouds in the image
-- **Noise strength** (default 1 = normal) scales the sampler noise added on
-  top of the noise image, like `latent_noise` of ComfyUI's Plasma KSampler.
-  Lower values let the noise image steer even at a high denoising strength;
-  too low gets smeary. Ancestral / SDE samplers (Euler a, DPM++ SDE, ...) add
-  fresh noise every step, so it has less effect with them.
-  **SD1.5/SDXL-type models only.** Flow models (Krea, Flux, Qwen-Image,
-  Chroma, SD3, Anima, ...) expect a fixed noise/image mix per step; less noise
-  only gives blurry, washed-out results there, so the slider is ignored for
-  them (console note).
+- **No `latent_noise`:** ComfyUI's Plasma KSampler can add less sampler noise
+  on top of the noise image. Tested here on a Zero Terminal SNR SDXL model and
+  on Krea, that only produced blurry, washed-out images, so it was left out.
+  Use a lower denoising strength instead.
 - **Fewer steps:** like img2img, only part of the schedule runs (e.g. 0.6 on
   8 steps runs about 4-5 steps), unless *Settings → img2img: always do the
   exact steps* is enabled.
