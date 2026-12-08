@@ -126,7 +126,7 @@ class PlasmaNoiseScript(scripts.Script):
             with gr.Row():
                 noise_type = gr.Dropdown(noise.NOISE_TYPES, value="Plasma", label="Noise type", elem_id=eid("type"))
                 denoise = gr.Slider(0.0, 1.0, value=DENOISE_DEFAULT, step=0.01, label="Denoising strength", visible=not is_img2img, elem_id=eid("denoise"), tooltip="How much of the noise image gets replaced. Near 1 = the noise only nudges colours and layout; lower = the result stays closer to the noise.")
-                strength = gr.Slider(0.0, 1.0, value=STRENGTH_DEFAULT, step=0.01, label="Noise strength", visible=not is_img2img, elem_id=eid("strength"), tooltip="Multiplies the sampler noise added on top of the noise image (like ComfyUI's Plasma KSampler 'latent_noise'). 1 = normal. Lower lets the noise image steer even at high denoising strength; too low gets smeary.")
+                strength = gr.Slider(0.0, 1.0, value=STRENGTH_DEFAULT, step=0.01, label="Noise strength", visible=not is_img2img, elem_id=eid("strength"), tooltip="Multiplies the sampler noise added on top of the noise image (like ComfyUI's Plasma KSampler 'latent_noise'). 1 = normal. Lower lets the noise image steer even at high denoising strength; too low gets smeary. SD1.5/SDXL-type models only; ignored for flow models (Krea, Flux, Qwen, ...).")
                 seed = gr.Number(value=-1, precision=0, label="Noise seed", elem_id=eid("seed"), tooltip="-1: txt2img uses each image's own seed, img2img a random one.")
             with gr.Row():
                 turbulence = gr.Slider(0.5, 32.0, value=noise.TURBULENCE_DEFAULT, step=0.01, label="Turbulence", elem_id=eid("turbulence"), tooltip="Lower = smoother, larger clouds; higher = more static-like.")
@@ -231,6 +231,17 @@ class PlasmaNoiseScript(scripts.Script):
         x = kwargs.get("x")
         if x is None:
             return
+
+        # Noise strength only works for models that add noise on top of the
+        # image (SD1.5/SDXL). Flow models (Krea, Flux, Qwen-Image, SD3, ...)
+        # expect a fixed noise/image mix per step; less noise just gives them a
+        # too-weak input and blurry results. Their predictor type is "const".
+        if noise_strength != STRENGTH_DEFAULT:
+            predictor = getattr(getattr(p.sd_model.forge_objects.unet, "model", None), "predictor", None)
+            if getattr(predictor, "prediction_type", None) == "const":
+                print(f"[{TITLE}] noise strength {noise_strength} ignored: only works with SD1.5/SDXL-type models, not flow models.")
+                noise_strength = STRENGTH_DEFAULT
+                p.extra_generation_params.pop(f"{KEY} strength", None)
 
         n = x.shape[0]
         seeds = list(p.seeds)[:n] if getattr(p, "seeds", None) else []
