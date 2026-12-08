@@ -50,7 +50,8 @@ whether to append the noise images to the gallery.
 
 ## Install
 
-*Extensions → Install from URL* with the repository URL, or clone / copy the
+*Extensions → Install from URL* with
+`https://github.com/Xeno443/ForgeNeo-PlasmaNoise`, or clone / copy the
 folder into `extensions/`, then restart the UI. Not supported for video
 models (Wan).
 
