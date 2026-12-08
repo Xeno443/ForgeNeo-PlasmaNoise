@@ -5,7 +5,17 @@ more colour, contrast and composition variety. A port of the ComfyUI
 workflow *noise image → VAE Encode → KSampler (denoise < 1)* from
 [comfy-plasma / dazzle-comfy-plasma-fast](https://github.com/DazzleNodes/dazzle-comfy-plasma-fast).
 
+## Examples
+
+Same prompt, three different noise images (click for full size):
+
+| Plasma, denoise 0.6 | Flat colour red, denoise 0.75 | Flat colour black, denoise 0.6 |
+|---|---|---|
+| [![Plasma](examples/thumbs/plasma_noise.jpg)](examples/plasma_noise.jpg) | [![Flat colour red](examples/thumbs/red_fill.jpg)](examples/red_fill.jpg) | [![Flat colour black](examples/thumbs/black_fill.jpg)](examples/black_fill.jpg) |
+
 ## txt2img
+
+![txt2img accordion](examples/ui_txt2img.png)
 
 Enable the **Plasma Noise** accordion. The first pass then starts from the
 VAE-encoded noise image at the given **Denoising strength** (lower keeps more
@@ -34,6 +44,8 @@ fix runs as usual on top of the result.
   *Read generation parameters* / PNG Info → *Send to txt2img*.
 
 ## img2img
+
+![img2img accordion](examples/ui_img2img.png)
 
 **Put noise into img2img input** fills the img2img canvas with a noise image
 at the img2img width/height (noise seed -1 = random).
